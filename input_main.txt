@@ -1,0 +1,193 @@
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <map>
+#include <algorithm>
+#include <iomanip>
+#include <regex>
+
+#include "lexer.h"
+#include "parser.h"
+#include "tree.h"
+#include "editor.h"
+
+using namespace std;
+
+// Глобальный путь к входному файлу
+const string FILE_PATH = "labs/1/input.txt";
+
+// Читает файл построчно, удаляет однострочные и многострочные комментарии
+void readFile(const string& filename, vector<string>& str_array_of_lines) {
+    ifstream file(filename);
+    string str;
+
+    while (getline(file, str)) {
+        regex single_line("//.*");
+        str = regex_replace(str, single_line, "");
+
+        regex block_comment("/\\*[^*]*\\*+(?:[^/*][^*]*\\*+)*/");
+        str = regex_replace(str, block_comment, "");
+
+        str_array_of_lines.push_back(str);
+    }
+}
+
+// Выводит строки с номерами, токенизирует каждую, находит арифметические выражения и строит деревья
+void processLines(const vector<string>& str_array_of_lines, vector<string>& words, vector<pair<string, B_Tree_Node*>>& expr_trees) {
+
+    cout << endl << "Original code with line numbers:" << endl << endl;
+
+    for (int i = 0; i < (int)str_array_of_lines.size(); i++) {
+        cout << "\t" << i << " - " << str_array_of_lines[i] << endl;
+
+        vector<string> line_tokens = string_splitting(str_array_of_lines[i]);
+
+        string line = str_array_of_lines[i];
+
+        if (!checkBrackets(line)) {
+            cout << "Bracket error in line: " << line << endl;
+            continue;
+        }
+
+        if (isArithmeticExpression(line)) {
+            string exprPart = line;
+            for (size_t ei = 0; ei < line.size(); ei++) {
+                if (line[ei] == '=') {
+                    bool prevSpecial = (ei > 0 && (line[ei-1]=='!' || line[ei-1]=='<' || line[ei-1]=='>' || line[ei-1]=='='));
+                    bool nextEq      = (ei + 1 < line.size() && line[ei+1] == '=');
+                    if (!prevSpecial && !nextEq) {
+                        exprPart = line.substr(ei + 1);
+                        break;
+                    }
+                }
+            }
+            B_Tree_Node* root = buildExpTree(exprPart);
+            expr_trees.push_back({line, root});
+        }
+
+        words.insert(words.end(), line_tokens.begin(), line_tokens.end());
+    }
+}
+
+// Выводит все токены из кода через запятую
+void printAllWords(const vector<string>& words) {
+    cout << "\nThere are all elements from code:\n" << endl;
+
+    cout << "\t";
+
+    for (int i = 0; i < (int)words.size(); i++) {
+        cout << "[" << words[i] << "]";
+
+        if (i < (int)(words.size() - 1)) {
+            cout << ", ";
+        } else {
+            cout << ".";
+        }
+    }
+}
+
+// Выводит найденные арифметические выражения и их бинарные деревья
+void printExpressions(vector<pair<string, B_Tree_Node*>>& expr_trees) {
+    for (size_t i = 0; i < expr_trees.size(); i++) {
+        auto& p = expr_trees[i];
+        cout << "\nExpression " << i + 1 << " found: " << p.first << endl;
+        printTree(p.second);
+    }
+}
+
+// Определяет метку каждого токена и заполняет таблицу
+void analyzeTokens(const vector<string>& words, vector<pair<string, int>>& table) {
+    for (const string& w : words) {
+        int metka = getTokenLabel(w, tokens_map);
+        table.push_back({w, metka});
+    }
+}
+
+// Выводит таблицу: токен - метка
+void printTable(const vector<pair<string, int>>& table) {
+    cout << endl << "Table: word - label" << endl;
+
+    cout << "\t-----------------------------------" << endl;
+
+    for (auto& p : table) {
+        cout << "\t| " << left << setw(16) << p.first << "| " << left << setw(5) << p.second << "|" << endl;
+    }
+
+    cout << "\t-----------------------------------" << endl;
+}
+
+// Копирует таблицу, сортирует, удаляет дубликаты и выводит дерево символов
+void printSymbolTree(vector<pair<string, int>> symbol_tree) {
+    cout << "The symbol tree:" << endl;
+
+    sort(symbol_tree.begin(), symbol_tree.end());
+    symbol_tree.erase(unique(symbol_tree.begin(), symbol_tree.end()), symbol_tree.end());
+
+    cout << "\t----------------------------------------------" << endl;
+
+    for (auto& st : symbol_tree) {
+        cout << "\t| " << left << setw(16) << st.first << "| " << left << setw(5) << st.second << "| " << left << setw(18) << tokens_name.at(st.second) << "|" << endl;
+    }
+
+    cout << "\t----------------------------------------------" << endl;
+}
+
+// -------------------------------------------------------
+
+int main() {
+
+    vector<string> str_array_of_lines;
+    vector<string> words;
+    vector<pair<string, int>> table;
+    vector<pair<string, B_Tree_Node*>> expr_trees;
+
+    /* ЧТЕНИЕ ФАЙЛА И ОБРАБОТКА СТРОК — выполняется всегда до выбора опции */
+    readFile(FILE_PATH, str_array_of_lines);
+    processLines(str_array_of_lines, words, expr_trees);
+    analyzeTokens(words, table);
+
+    /* МЕНЮ */
+    cout << endl << "------------------------------------" << endl;
+    cout << "Choose an option:" << endl;
+    cout << "  1 - Print all words and word-label table" << endl;
+    cout << "  2 - Edit code" << endl;
+    cout << "  3 - Print all expressions and build trees" << endl;
+    cout << "------------------------------------" << endl;
+    cout << "Your choice: ";
+
+    int choice;
+    cin >> choice;
+
+    cout << endl << "------------------------------------" << endl;
+
+    switch (choice) {
+
+        case 1:
+            /* ВЫВОД ВСЕХ СЛОВ И ТАБЛИЦЫ СЛОВО - МЕТКА */
+            printAllWords(words);
+            cout << endl << endl << "------------------------------------" << endl;
+            printTable(table);
+            cout << endl << "------------------------------------" << endl << endl;
+            printSymbolTree(table);
+            break;
+
+        case 2:
+            /* РЕДАКТИРОВАНИЕ КОДА */
+            editCode(str_array_of_lines);
+            break;
+
+        case 3:
+            /* ВЫВОД ВСЕХ ВЫРАЖЕНИЙ И ПОСТРОЕНИЕ ДЕРЕВЬЕВ */
+            printExpressions(expr_trees);
+            break;
+
+        default:
+            cout << "Unknown option." << endl;
+            break;
+    }
+
+    cout << endl << "------------------------------------" << endl;
+
+    return 0;
+}
